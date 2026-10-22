@@ -45,6 +45,22 @@ new #[Layout('layouts.app')] #[Title('Laporan & Arsip')] class extends Component
 
     public function preset(string $range): void
     {
+        [$this->from, $this->to] = $this->presetRange($range);
+        $this->resetPage();
+    }
+
+    public function resetFilters(): void
+    {
+        [$this->from, $this->to] = $this->presetRange('month');
+        $this->reset('statusFilter', 'budgetCode', 'search');
+        $this->resetPage();
+    }
+
+    /**
+     * @return array{0: string, 1: string} [from, to] as Y-m-d
+     */
+    private function presetRange(string $range): array
+    {
         [$from, $to] = match ($range) {
             'last-month' => [now()->subMonthNoOverflow()->startOfMonth(), now()->subMonthNoOverflow()->endOfMonth()],
             'year' => [now()->startOfYear(), now()],
@@ -53,9 +69,29 @@ new #[Layout('layouts.app')] #[Title('Laporan & Arsip')] class extends Component
             default => [now()->startOfMonth(), now()],
         };
 
-        $this->from = $from->format('Y-m-d');
-        $this->to = $to->format('Y-m-d');
-        $this->resetPage();
+        return [$from->format('Y-m-d'), $to->format('Y-m-d')];
+    }
+
+    /**
+     * Which quick period matches the dates currently in the filter, if any,
+     * so its button can be highlighted. A hand-picked range matches none.
+     */
+    #[Computed]
+    public function activePreset(): ?string
+    {
+        foreach (['month', 'last-month', 'year', 'all'] as $key) {
+            if ($this->presetRange($key) === [$this->from, $this->to]) {
+                return $key;
+            }
+        }
+
+        return null;
+    }
+
+    #[Computed]
+    public function hasActiveFilters(): bool
+    {
+        return $this->activePreset !== 'month' || $this->statusFilter !== '' || $this->budgetCode !== '' || $this->search !== '';
     }
 
     private function base(): Builder
@@ -118,7 +154,8 @@ new #[Layout('layouts.app')] #[Title('Laporan & Arsip')] class extends Component
 }; ?>
 
 <div>
-    <x-slot name="header">
+    {{-- Page header lives inside the component so it re-renders with it. --}}
+    <div class="mb-6 lg:mb-8">
         <x-page-header title="Laporan & Arsip" description="Arsip seluruh pengajuan beserta kode anggaran dan tautan Google Drive. Saring, lalu ekspor ke CSV atau PDF.">
             @can('export-reports')
                 <a href="{{ route('exports.csv').'?'.$this->exportQuery }}" class="btn-secondary">
@@ -129,19 +166,28 @@ new #[Layout('layouts.app')] #[Title('Laporan & Arsip')] class extends Component
                 </a>
             @endcan
         </x-page-header>
-    </x-slot>
+    </div>
 
     <div class="space-y-6">
         {{-- Filters --}}
         <div class="card p-5">
-            <div class="flex flex-wrap items-center gap-2">
-                <span class="flex items-center gap-1.5 text-sm font-semibold text-slate-700"><x-icon name="funnel" class="size-4" /> Filter</span>
-                <span class="mx-1 hidden h-4 w-px bg-slate-200 sm:block"></span>
-                <button type="button" wire:click="preset('month')" class="rounded-lg px-2.5 py-1 text-xs font-semibold text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50">Bulan ini</button>
-                <button type="button" wire:click="preset('last-month')" class="rounded-lg px-2.5 py-1 text-xs font-semibold text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50">Bulan lalu</button>
-                <button type="button" wire:click="preset('year')" class="rounded-lg px-2.5 py-1 text-xs font-semibold text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50">Tahun ini</button>
-                <button type="button" wire:click="preset('all')" class="rounded-lg px-2.5 py-1 text-xs font-semibold text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50">Semua arsip</button>
+            <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                    <h2 class="text-sm font-semibold text-slate-900">Saring data</h2>
+                    <p class="text-xs text-slate-500">Hasil diperbarui otomatis setiap kali filter diubah.</p>
+                </div>
+                <button type="button" wire:click="resetFilters" @disabled(! $this->hasActiveFilters)
+                        class="btn-secondary self-start px-3 py-1.5 text-xs sm:self-auto">
+                    <x-icon name="arrow-path" class="size-3.5" /> Reset filter
+                </button>
             </div>
+
+            <x-period-presets class="mt-4" :active="$this->activePreset" :options="[
+                'month' => 'Bulan ini',
+                'last-month' => 'Bulan lalu',
+                'year' => 'Tahun ini',
+                'all' => 'Semua arsip',
+            ]" />
 
             <div class="relative mt-4">
                 <x-icon name="magnifying-glass" class="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-slate-400" />

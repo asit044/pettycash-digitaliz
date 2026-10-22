@@ -87,6 +87,18 @@ class PettyCashService
 
         $this->validateRequesterInput($description, (string) $request->nominal);
 
+        // A revision must actually revise something: the description is
+        // pre-filled with the old text, so an untouched form would otherwise
+        // bounce straight back to Admin unchanged.
+        $sameDescription = self::normalizeText($description) === self::normalizeText((string) $request->description);
+        $hasNewFile = collect($uploads)->contains(fn ($upload) => ($upload['file'] ?? null) instanceof UploadedFile);
+
+        if ($sameDescription && ! $hasNewFile) {
+            throw ValidationException::withMessages([
+                'editDescription' => 'Belum ada perbaikan. Ubah keperluan atau lampirkan berkas baru sesuai catatan Admin sebelum mengajukan ulang.',
+            ]);
+        }
+
         $request->update([
             'description' => $description,
             'status' => RequestStatus::PendingReview->value,
@@ -408,6 +420,11 @@ class PettyCashService
             ->whereNotNull('phone')
             ->get()
             ->each(fn (User $user) => $this->notify($user, $event, $request, $message));
+    }
+
+    private static function normalizeText(string $text): string
+    {
+        return trim((string) preg_replace('/\s+/u', ' ', $text));
     }
 
     private function formatNominal(PettyCashRequest $request): string

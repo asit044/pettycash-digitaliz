@@ -40,7 +40,7 @@ Jangan jalankan `DemoSeeder` di server. Setelah seeding, segera ganti password k
 
 ## 4. Akun dan password
 
-- Akun karyawan dibuat Admin di menu **Pengguna**, atau karyawan mendaftar sendiri sebagai Pengaju.
+- Semua akun karyawan dibuat Admin di menu **Pengguna** (tidak ada pendaftaran mandiri).
 - Aplikasi tidak mengirim email. Pengguna yang lupa password menghubungi Admin, lalu Admin
   mengisi **Reset password** di menu Pengguna. Pengguna itu otomatis keluar dari semua perangkat.
 
@@ -52,4 +52,4 @@ Jangan jalankan `DemoSeeder` di server. Setelah seeding, segera ganti password k
 - [ ] Approve → WhatsApp masuk ke Finance dan Pengaju
 - [ ] Finance unggah bukti → status Selesai, WhatsApp masuk ke Pengaju
 - [ ] Ekspor PDF memuat blok "Mengetahui" dengan nama yang benar
-- [ ] Menu **Pengaturan → Log Notifikasi WhatsApp** menunjukkan status "terkirim"
+- [ ] Tabel `wa_logs` di database menunjukkan status `sent` untuk setiap notifikasi uji

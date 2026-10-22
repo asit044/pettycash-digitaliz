@@ -26,16 +26,23 @@ class ExportController extends Controller
             'Content-Disposition' => 'attachment; filename="rekap-petty-cash-'.now()->format('Ymd-His').'.csv"',
         ];
 
-        $callback = function () use ($rows): void {
+        // Semicolon-separated: Excel with Indonesian regional settings (where
+        // the comma is the decimal mark) splits columns on ";" — with "," the
+        // whole row lands in column A. Google Sheets detects either.
+        $delimiter = ';';
+
+        $callback = function () use ($rows, $delimiter): void {
             $out = fopen('php://output', 'wb');
             fwrite($out, "\xEF\xBB\xBF");
 
             fputcsv($out, [
                 'Nomor', 'Tanggal', 'Pengaju', 'Keperluan', 'Kode Anggaran', 'Uraian Anggaran',
                 'Nominal', 'Status', 'Folder Drive',
-            ]);
+            ], $delimiter);
 
             foreach ($rows as $item) {
+                $nominal = (float) $item->nominal;
+
                 fputcsv($out, [
                     $item->request_number,
                     $item->submitted_at?->format('d-m-Y'),
@@ -43,10 +50,11 @@ class ExportController extends Controller
                     $item->description,
                     $item->budget_code,
                     $item->budget_description,
-                    (float) $item->nominal,
+                    // Whole rupiah as a plain integer; a fraction uses the Indonesian decimal comma.
+                    $nominal == floor($nominal) ? (int) $nominal : str_replace('.', ',', (string) $nominal),
                     RequestStatus::from($item->status)->label(),
                     $item->drive_folder_url,
-                ]);
+                ], $delimiter);
             }
 
             fclose($out);
@@ -65,22 +73,9 @@ class ExportController extends Controller
 
         $total = (float) $rows->sum('nominal');
 
-        $byBudget = $rows
-            ->filter(fn ($row) => filled($row->budget_code))
-            ->groupBy('budget_code')
-            ->map(fn ($group, $code) => [
-                'code' => $code,
-                'description' => $group->first()->budget_description,
-                'count' => $group->count(),
-                'nominal' => (float) $group->sum('nominal'),
-            ])
-            ->sortByDesc('nominal')
-            ->values();
-
         $pdf = Pdf::loadView('exports.rekap', [
             'rows' => $rows,
             'total' => $total,
-            'byBudget' => $byBudget,
             'from' => $request->input('from'),
             'to' => $request->input('to'),
             'statusLabel' => $request->filled('status') ? RequestStatus::from($request->input('status'))->label() : 'Semua status',

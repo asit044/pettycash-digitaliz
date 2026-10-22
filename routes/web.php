@@ -5,10 +5,11 @@ use App\Http\Controllers\RequestFileController;
 use Illuminate\Support\Facades\Route;
 use Livewire\Volt\Volt;
 
-Route::view('/', 'welcome');
+// Guests land on the login page; signed-in users are sent on to the dashboard.
+Route::redirect('/', '/login');
 
 Volt::route('dashboard', 'pages.dashboard')
-    ->middleware(['auth', 'verified'])
+    ->middleware('auth')
     ->name('dashboard');
 
 Route::middleware(['auth'])->group(function () {
@@ -39,6 +40,8 @@ Route::middleware(['auth'])->group(function () {
 
     Route::get('requests/{id}/download/{file}', RequestFileController::class)
         ->name('requests.files.download');
+    Route::get('requests/{id}/view/{file}', [RequestFileController::class, 'show'])
+        ->name('requests.files.view');
 
     Route::get('exports.csv', [ExportController::class, 'csv'])
         ->middleware('can:export-reports')

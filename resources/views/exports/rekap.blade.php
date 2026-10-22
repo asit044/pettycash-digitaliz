@@ -21,7 +21,6 @@
         .right { text-align: right !important; }
         .nowrap { white-space: nowrap; }
         .total td { font-weight: bold; background: #e2e8f0 !important; }
-        h2 { font-size: 11px; margin: 18px 0 6px; }
         .bottom { width: 100%; margin-top: 18px; }
         .bottom td { vertical-align: top; border: 0; padding: 0; }
         .signature { width: 230px; text-align: center; font-size: 10.5px; }
@@ -97,31 +96,7 @@
 
     <table class="bottom">
         <tr>
-            <td>
-                @if (isset($byBudget) && $byBudget->isNotEmpty())
-                    <h2>Ringkasan per Kode Anggaran</h2>
-                    <table class="data" style="width: 70%">
-                        <thead>
-                            <tr>
-                                <th>Kode</th>
-                                <th>Uraian</th>
-                                <th class="right">Jumlah</th>
-                                <th class="right">Nominal</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @foreach ($byBudget as $budget)
-                                <tr>
-                                    <td class="nowrap">{{ $budget['code'] }}</td>
-                                    <td>{{ $budget['description'] }}</td>
-                                    <td class="right">{{ $budget['count'] }}</td>
-                                    <td class="right nowrap">Rp {{ number_format($budget['nominal'], 0, ',', '.') }}</td>
-                                </tr>
-                            @endforeach
-                        </tbody>
-                    </table>
-                @endif
-            </td>
+            <td></td>
             <td style="width: 240px">
                 <div class="signature">
                     <p>{{ now()->translatedFormat('d F Y') }}</p>

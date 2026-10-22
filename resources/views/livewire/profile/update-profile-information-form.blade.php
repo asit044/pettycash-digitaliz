@@ -3,7 +3,6 @@
 use App\Models\User;
 use App\Support\Phone;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Session;
 use Illuminate\Validation\Rule;
 use Livewire\Volt\Component;
 
@@ -50,24 +49,6 @@ new class extends Component
 
         $this->dispatch('profile-updated', name: $user->name);
     }
-
-    /**
-     * Send an email verification notification to the current user.
-     */
-    public function sendVerification(): void
-    {
-        $user = Auth::user();
-
-        if ($user->hasVerifiedEmail()) {
-            $this->redirectIntended(default: route('dashboard', absolute: false));
-
-            return;
-        }
-
-        $user->sendEmailVerificationNotification();
-
-        Session::flash('status', 'verification-link-sent');
-    }
 }; ?>
 
 <section>
@@ -88,19 +69,6 @@ new class extends Component
                 <x-input-label for="email" value="Email" />
                 <x-text-input wire:model="email" id="email" name="email" type="email" class="mt-1.5" required autocomplete="username" />
                 <x-input-error class="mt-1.5" :messages="$errors->get('email')" />
-
-                @if (auth()->user() instanceof \Illuminate\Contracts\Auth\MustVerifyEmail && ! auth()->user()->hasVerifiedEmail())
-                    <p class="mt-2 text-sm text-slate-700">
-                        Email Anda belum terverifikasi.
-                        <button wire:click.prevent="sendVerification" class="font-semibold text-brand-600 underline hover:text-brand-700">
-                            Kirim ulang email verifikasi.
-                        </button>
-                    </p>
-
-                    @if (session('status') === 'verification-link-sent')
-                        <p class="mt-2 text-sm font-medium text-emerald-600">Tautan verifikasi baru sudah dikirim.</p>
-                    @endif
-                @endif
             </div>
 
             <div>

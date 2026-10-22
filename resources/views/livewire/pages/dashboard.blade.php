@@ -101,7 +101,8 @@ new #[Layout('layouts.app')] #[Title('Dashboard')] class extends Component
 @endphp
 
 <div>
-    <x-slot name="header">
+    {{-- Page header lives inside the component so it re-renders with it. --}}
+    <div class="mb-6 lg:mb-8">
         <x-page-header :title="$this->greeting().', '.str($user->name)->before(' ').'!'"
                        :description="now()->translatedFormat('l, d F Y')">
             @if ($user->isRequester())
@@ -114,7 +115,7 @@ new #[Layout('layouts.app')] #[Title('Dashboard')] class extends Component
                 </a>
             @endif
         </x-page-header>
-    </x-slot>
+    </div>
 
     <div class="space-y-6">
         {{-- Revision reminders for the requester --}}
@@ -240,18 +241,6 @@ new #[Layout('layouts.app')] #[Title('Dashboard')] class extends Component
                         @endforeach
                     </ul>
                 </div>
-
-                @if ($user->isRequester())
-                    <div class="card bg-gradient-to-br from-brand-600 to-brand-800 p-5 text-white">
-                        <x-icon name="information-circle" class="size-6 text-brand-200" />
-                        <h3 class="mt-3 font-semibold">Tips pengajuan cepat disetujui</h3>
-                        <ul class="mt-2 space-y-1.5 text-sm text-brand-100">
-                            <li>• Tulis keperluan dengan jelas &amp; spesifik.</li>
-                            <li>• Lampirkan invoice / struk yang terbaca.</li>
-                            <li>• Pastikan nomor WhatsApp di profil sudah benar.</li>
-                        </ul>
-                    </div>
-                @endif
             </div>
         </div>
     </div>

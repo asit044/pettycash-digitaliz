@@ -14,6 +14,8 @@ use App\Support\Phone;
 use Database\Seeders\DatabaseSeeder;
 use Database\Seeders\DemoSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Livewire\Volt\Volt;
 use Tests\TestCase;
@@ -97,6 +99,279 @@ class UiRevampTest extends TestCase
             'role' => 'finance',
             'phone' => '6281234567890',
         ]);
+    }
+
+    /**
+     * Regression: the button once sat in the layout's header slot, outside
+     * the component, so its wire:click silently did nothing.
+     */
+    public function test_add_user_button_is_inside_the_component(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+
+        Volt::test('pages.settings.users')
+            ->assertSeeHtml('wire:click="create"')
+            ->call('create')
+            ->assertSet('editingId', 0)
+            ->assertSee('Password awal');
+    }
+
+    public function test_admin_can_delete_an_unused_account(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $unused = User::factory()->requester()->create();
+
+        Volt::test('pages.settings.users')
+            ->call('delete', $unused->id)
+            ->assertHasNoErrors();
+
+        $this->assertModelMissing($unused);
+    }
+
+    public function test_accounts_with_history_cannot_be_deleted(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $otherAdmin = User::factory()->admin()->create();
+        $requester = User::factory()->requester()->create();
+        BudgetCode::factory()->create(['code' => 'OPR-001']);
+
+        $request = app(PettyCashService::class)->submit($requester, 'Ada riwayat', '50000');
+        app(PettyCashService::class)->review($otherAdmin, $request, 'approve', 'OPR-001', 'Operasional');
+
+        $this->actingAs($admin);
+
+        foreach ([$requester, $otherAdmin] as $user) {
+            Volt::test('pages.settings.users')
+                ->call('delete', $user->id)
+                ->assertHasErrors(['delete']);
+
+            $this->assertModelExists($user);
+        }
+
+        $this->assertModelExists($request);
+    }
+
+    public function test_admin_cannot_delete_themselves(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $this->actingAs($admin);
+
+        Volt::test('pages.settings.users')
+            ->call('delete', $admin->id)
+            ->assertHasErrors(['delete']);
+
+        $this->assertModelExists($admin);
+    }
+
+    public function test_only_admin_can_delete_accounts(): void
+    {
+        $target = User::factory()->requester()->create();
+        $this->actingAs(User::factory()->finance()->create());
+
+        Volt::test('pages.settings.users')->call('delete', $target->id)->assertForbidden();
+
+        $this->assertModelExists($target);
+    }
+
+    /**
+     * Regression (Tahap 3): the revision form is pre-filled with the old text,
+     * so pressing "Ajukan Ulang" untouched used to send it straight back.
+     */
+    public function test_resubmit_requires_an_actual_revision(): void
+    {
+        $requester = User::factory()->requester()->create();
+        $request = PettyCashRequest::factory()->needsRevision()->create([
+            'requester_id' => $requester->id,
+            'description' => 'Transport meeting klien',
+        ]);
+        $this->actingAs($requester);
+
+        foreach (['Transport meeting klien', "  Transport   meeting klien \n"] as $unchanged) {
+            Volt::test('pages.requests.show', ['id' => $request->id])
+                ->set('editDescription', $unchanged)
+                ->call('resubmit')
+                ->assertHasErrors(['editDescription']);
+
+            $this->assertSame(RequestStatus::NeedsRevision->value, $request->fresh()->status);
+        }
+    }
+
+    public function test_resubmit_with_only_a_new_file_is_a_valid_revision(): void
+    {
+        $requester = User::factory()->requester()->create();
+        $request = PettyCashRequest::factory()->needsRevision()->create([
+            'requester_id' => $requester->id,
+            'description' => 'Transport meeting klien',
+        ]);
+        $this->actingAs($requester);
+
+        Volt::test('pages.requests.show', ['id' => $request->id])
+            ->set('revisionInvoice', UploadedFile::fake()->create('struk-pulang.pdf', 50, 'application/pdf'))
+            ->call('resubmit')
+            ->assertHasNoErrors();
+
+        $this->assertSame(RequestStatus::PendingReview->value, $request->fresh()->status);
+    }
+
+    public function test_requester_menu_badge_shows_total_requests(): void
+    {
+        $requester = User::factory()->requester()->create();
+        PettyCashRequest::factory()->create(['requester_id' => $requester->id]);
+        PettyCashRequest::factory()->needsRevision()->create(['requester_id' => $requester->id]);
+        PettyCashRequest::factory()->rejected()->create(['requester_id' => $requester->id]);
+        PettyCashRequest::factory()->create();
+        $this->actingAs($requester);
+
+        $item = collect(Volt::test('layout.navigation')->instance()->menu())->firstWhere('route', 'requests.index');
+
+        $this->assertSame(3, $item['badge']);
+    }
+
+    public function test_uploaded_files_can_be_previewed_inline_by_allowed_roles_only(): void
+    {
+        $owner = User::factory()->requester()->create();
+        $request = PettyCashRequest::factory()->create(['requester_id' => $owner->id]);
+        Storage::disk('local')->put('requests/struk.pdf', "%PDF-1.4\n1 0 obj << >> endobj\ntrailer << >>\n%%EOF");
+        $file = $request->files()->create([
+            'type' => 'invoice', 'original_name' => 'struk.pdf',
+            'storage_path' => 'requests/struk.pdf', 'uploaded_by' => $owner->id,
+        ]);
+        $url = route('requests.files.view', ['id' => $request->id, 'file' => $file->id]);
+
+        foreach ([$owner, User::factory()->admin()->create(), User::factory()->finance()->create(), User::factory()->head()->create()] as $viewer) {
+            $response = $this->actingAs($viewer)->get($url)->assertOk();
+            $this->assertSame('application/pdf', $response->headers->get('Content-Type'));
+            $this->assertStringStartsWith('inline', $response->headers->get('Content-Disposition'));
+            $this->assertSame('nosniff', $response->headers->get('X-Content-Type-Options'));
+        }
+
+        $this->actingAs(User::factory()->requester()->create())->get($url)->assertForbidden();
+
+        $this->actingAs($owner)
+            ->get(route('requests.show', ['id' => $request->id]))
+            ->assertSee('Lihat');
+    }
+
+    public function test_non_previewable_content_is_never_served_inline(): void
+    {
+        $owner = User::factory()->requester()->create();
+        $request = PettyCashRequest::factory()->create(['requester_id' => $owner->id]);
+        Storage::disk('local')->put('requests/x.pdf', '<html><script>alert(1)</script></html>');
+        $file = $request->files()->create([
+            'type' => 'invoice', 'original_name' => 'x.pdf',
+            'storage_path' => 'requests/x.pdf', 'uploaded_by' => $owner->id,
+        ]);
+
+        $this->actingAs($owner)
+            ->get(route('requests.files.view', ['id' => $request->id, 'file' => $file->id]))
+            ->assertStatus(415);
+    }
+
+    public function test_report_period_buttons_highlight_the_active_period(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+
+        $page = Volt::test('pages.reports.index');
+        $this->assertSame('month', $page->get('activePreset'));
+        $this->assertFalse($page->get('hasActiveFilters'));
+
+        $page->call('preset', 'last-month');
+        $this->assertSame('last-month', $page->get('activePreset'));
+        $page->assertSeeHtml('aria-pressed="true"');
+
+        // A hand-picked range matches no quick period: nothing is blue.
+        $page->set('from', '2020-01-05');
+        $this->assertNull($page->get('activePreset'));
+    }
+
+    public function test_report_reset_filters_returns_to_this_month_without_filters(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+
+        $page = Volt::test('pages.reports.index')
+            ->call('preset', 'year')
+            ->set('statusFilter', 'done')
+            ->set('budgetCode', 'OPR-001')
+            ->set('search', 'apa saja');
+        $this->assertTrue($page->get('hasActiveFilters'));
+
+        $page->call('resetFilters')
+            ->assertSet('statusFilter', '')
+            ->assertSet('budgetCode', '')
+            ->assertSet('search', '')
+            ->assertSet('from', now()->startOfMonth()->format('Y-m-d'));
+        $this->assertSame('month', $page->get('activePreset'));
+    }
+
+    public function test_head_period_buttons_highlight_the_active_period(): void
+    {
+        $this->actingAs(User::factory()->head()->create());
+
+        $page = Volt::test('pages.head.index');
+        $this->assertSame('month', $page->get('activePreset'));
+
+        $page->call('preset', 'year');
+        $this->assertSame('year', $page->get('activePreset'));
+    }
+
+    /**
+     * Regression (Tahap 6): Excel with Indonesian regional settings splits
+     * CSV columns on ";", so a comma-separated file landed in column A.
+     */
+    public function test_csv_is_semicolon_separated_for_indonesian_excel(): void
+    {
+        $finance = User::factory()->finance()->create();
+        $request = PettyCashRequest::factory()->done()->create([
+            'nominal' => 150000,
+            'description' => 'Makan siang, rapat; klien',
+            'submitted_at' => now(),
+        ]);
+
+        $csv = $this->actingAs($finance)->get(route('exports.csv'))->streamedContent();
+        $lines = array_values(array_filter(explode("\n", trim(ltrim($csv, "\xEF\xBB\xBF")))));
+
+        $header = str_getcsv($lines[0], ';');
+        $row = str_getcsv($lines[1], ';');
+
+        $this->assertCount(9, $header);
+        $this->assertSame('Nomor', $header[0]);
+        $this->assertCount(9, $row);
+        $this->assertSame($request->request_number, $row[0]);
+        $this->assertSame('Makan siang, rapat; klien', $row[3]);
+        $this->assertSame('150000', $row[6]);
+    }
+
+    /**
+     * Regression (Tahap 6): the export links sat in the layout header slot and
+     * kept the filters from page load, so the download ignored later changes.
+     */
+    public function test_export_links_follow_the_current_filters(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+
+        Volt::test('pages.reports.index')
+            ->call('preset', 'last-month')
+            ->set('statusFilter', 'done')
+            ->assertSeeHtml('exports.csv?from='.now()->subMonthNoOverflow()->startOfMonth()->format('Y-m-d'))
+            ->assertSeeHtml('status=done')
+            ->call('resetFilters')
+            ->assertDontSeeHtml('status=done');
+    }
+
+    public function test_status_badge_in_page_header_updates_after_an_action(): void
+    {
+        $admin = User::factory()->admin()->create();
+        BudgetCode::factory()->create(['code' => 'OPR-001']);
+        $request = PettyCashRequest::factory()->create(['status' => RequestStatus::PendingReview->value]);
+        $this->actingAs($admin);
+
+        Volt::test('pages.requests.show', ['id' => $request->id])
+            ->assertSee('Menunggu Validasi Admin')
+            ->set('budgetCode', 'OPR-001')
+            ->set('budgetDescription', 'Operasional')
+            ->call('review', 'approve')
+            ->assertSee('Diproses Finance')
+            ->assertDontSee('Menunggu Validasi Admin');
     }
 
     public function test_admin_cannot_demote_themselves(): void

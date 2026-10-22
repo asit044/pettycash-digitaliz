@@ -64,13 +64,14 @@ new #[Layout('layouts.app')] #[Title('Pengajuan Saya')] class extends Component
 }; ?>
 
 <div>
-    <x-slot name="header">
+    {{-- Page header lives inside the component so it re-renders with it. --}}
+    <div class="mb-6 lg:mb-8">
         <x-page-header title="Pengajuan Saya" description="Pantau status dan riwayat seluruh pengajuan Anda.">
             <a href="{{ route('requests.create') }}" wire:navigate class="btn-primary">
                 <x-icon name="plus" class="size-4" /> Ajukan Baru
             </a>
         </x-page-header>
-    </x-slot>
+    </div>
 
     <div class="space-y-4">
         <div class="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
@@ -100,7 +101,8 @@ new #[Layout('layouts.app')] #[Title('Pengajuan Saya')] class extends Component
                 </div>
 
                 {{-- Desktop: table --}}
-                <table class="hidden min-w-full divide-y divide-slate-100 text-sm xl:table">
+                <div class="hidden overflow-x-auto xl:block">
+                <table class="min-w-full divide-y divide-slate-100 text-sm">
                     <thead class="table-head">
                         <tr>
                             <th class="px-5 py-3">Nomor</th>
@@ -115,7 +117,7 @@ new #[Layout('layouts.app')] #[Title('Pengajuan Saya')] class extends Component
                         @foreach ($this->requests as $item)
                             <tr wire:key="d-{{ $item->id }}" class="transition hover:bg-slate-50">
                                 <td class="px-5 py-3.5 font-semibold whitespace-nowrap text-slate-900">{{ $item->request_number }}</td>
-                                <td class="max-w-xs truncate px-5 py-3.5 text-slate-600">{{ $item->description }}</td>
+                                <td class="max-w-64 truncate px-5 py-3.5 text-slate-600">{{ $item->description }}</td>
                                 <td class="px-5 py-3.5 text-right font-semibold whitespace-nowrap text-slate-900">{{ Money::rupiah($item->nominal) }}</td>
                                 <td class="px-5 py-3.5 whitespace-nowrap text-slate-500">{{ $item->submitted_at?->translatedFormat('d M Y') }}</td>
                                 <td class="px-5 py-3.5"><x-status-badge :status="$item->status" /></td>
@@ -128,6 +130,7 @@ new #[Layout('layouts.app')] #[Title('Pengajuan Saya')] class extends Component
                         @endforeach
                     </tbody>
                 </table>
+                </div>
 
                 <div class="border-t border-slate-100 px-5 py-3">
                     {{ $this->requests->links() }}

@@ -17,6 +17,15 @@ new #[Layout('layouts.app')] #[Title('Pengguna')] class extends Component
 {
     use WithPagination;
 
+    /**
+     * An account "has history" once it appears anywhere in the audit trail.
+     * Deleting it would cascade away a requester's requests (the archive)
+     * or blank the "who" of an approval, both of which the brief protects.
+     */
+    private const HISTORY_SQL = '(EXISTS (SELECT 1 FROM requests r WHERE r.requester_id = users.id OR r.admin_id = users.id)'
+        .' OR EXISTS (SELECT 1 FROM request_events e WHERE e.actor_id = users.id)'
+        .' OR EXISTS (SELECT 1 FROM request_files f WHERE f.uploaded_by = users.id))';
+
     #[Url(as: 'q', except: '')]
     public string $search = '';
 
@@ -50,6 +59,8 @@ new #[Layout('layouts.app')] #[Title('Pengguna')] class extends Component
     public function users()
     {
         return User::query()
+            ->select('users.*')
+            ->selectRaw(self::HISTORY_SQL.' as has_history')
             ->withCount('requests')
             ->when($this->roleFilter !== '', fn ($q) => $q->where('role', $this->roleFilter))
             ->when($this->search !== '', fn ($q) => $q->where(fn ($q) => $q
@@ -140,6 +151,36 @@ new #[Layout('layouts.app')] #[Title('Pengguna')] class extends Component
         unset($this->users, $this->roleCounts);
     }
 
+    public function delete(int $id): void
+    {
+        abort_unless(auth()->user()->can('manage-settings'), 403);
+
+        $user = User::findOrFail($id);
+
+        if ($user->id === auth()->id()) {
+            $this->addError('delete', 'Anda tidak dapat menghapus akun Anda sendiri.');
+
+            return;
+        }
+
+        $hasHistory = (bool) User::query()->whereKey($user->id)->selectRaw(self::HISTORY_SQL.' as h')->value('h');
+
+        if ($hasHistory) {
+            $this->addError('delete', 'Akun '.$user->name.' tidak bisa dihapus karena sudah punya riwayat pengajuan atau tindakan. Menghapusnya akan menghilangkan arsip dan jejak persetujuan.');
+
+            return;
+        }
+
+        if (config('session.driver') === 'database') {
+            DB::table(config('session.table', 'sessions'))->where('user_id', $user->id)->delete();
+        }
+
+        $user->delete();
+
+        session()->flash('status', 'Akun '.$user->name.' dihapus.');
+        unset($this->users, $this->roleCounts);
+    }
+
     /**
      * After an admin reset, the old password must stop working everywhere:
      * drop the user's stored sessions and "remember me" token.
@@ -162,18 +203,19 @@ new #[Layout('layouts.app')] #[Title('Pengguna')] class extends Component
 }; ?>
 
 <div>
-    <x-slot name="header">
-        <x-page-header title="Pengguna" description="Atur peran dan nomor WhatsApp setiap anggota tim.">
-            <button type="button" wire:click="create" class="btn-primary">
-                <x-icon name="plus" class="size-4" /> Tambah Pengguna
-            </button>
-        </x-page-header>
-    </x-slot>
+    {{-- Page header lives inside the component so it re-renders with it. --}}
+    <div class="mb-6 lg:mb-8">
+        <x-page-header title="Pengguna" description="Buat akun, atur peran dan nomor WhatsApp, reset password, atau hapus akun yang belum dipakai." />
+    </div>
 
     <div class="space-y-4">
         @if (session('status'))
             <x-alert type="success" dismissible>{{ session('status') }}</x-alert>
         @endif
+
+        @error('delete')
+            <x-alert type="error" dismissible>{{ $message }}</x-alert>
+        @enderror
 
         <div class="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
             @php
@@ -184,9 +226,14 @@ new #[Layout('layouts.app')] #[Title('Pengguna')] class extends Component
             @endphp
             <x-status-tabs :tabs="$tabs" :current="$roleFilter" model="roleFilter" />
 
-            <div class="relative w-full xl:w-72 xl:shrink-0">
-                <x-icon name="magnifying-glass" class="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-slate-400" />
-                <input wire:model.live.debounce.300ms="search" type="search" placeholder="Cari nama atau email…" class="field pl-10" />
+            <div class="flex w-full gap-2 xl:w-auto xl:shrink-0">
+                <div class="relative min-w-0 flex-1 xl:w-72 xl:flex-none">
+                    <x-icon name="magnifying-glass" class="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-slate-400" />
+                    <input wire:model.live.debounce.300ms="search" type="search" placeholder="Cari nama atau email…" class="field pl-10" />
+                </div>
+                <button type="button" wire:click="create" class="btn-primary shrink-0">
+                    <x-icon name="plus" class="size-4" /> Tambah Pengguna
+                </button>
             </div>
         </div>
 
@@ -224,6 +271,20 @@ new #[Layout('layouts.app')] #[Title('Pengguna')] class extends Component
                             <button type="button" wire:click="edit({{ $user->id }})" class="btn-ghost px-2.5 py-2" title="Ubah">
                                 <x-icon name="pencil" class="size-4" /><span class="sr-only">Ubah</span>
                             </button>
+                            @if ($user->id === auth()->id())
+                                <span class="w-9" aria-hidden="true"></span>
+                            @elseif ($user->has_history)
+                                <span class="grid w-9 cursor-not-allowed place-items-center text-slate-300"
+                                      title="Tidak bisa dihapus: akun ini sudah punya riwayat pengajuan atau tindakan.">
+                                    <x-icon name="trash" class="size-4" /><span class="sr-only">Tidak bisa dihapus</span>
+                                </span>
+                            @else
+                                <button type="button" wire:click="delete({{ $user->id }})"
+                                        wire:confirm="Hapus akun {{ $user->name }}? Tindakan ini tidak dapat dibatalkan."
+                                        class="rounded-lg p-2 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600" title="Hapus">
+                                    <x-icon name="trash" class="size-4" /><span class="sr-only">Hapus</span>
+                                </button>
+                            @endif
                         </li>
                     @endforeach
                 </ul>

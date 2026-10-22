@@ -21,4 +21,16 @@ class RequestFile extends Model
     {
         return $this->belongsTo(User::class, 'uploaded_by');
     }
+
+    /**
+     * How the file can be previewed in the browser: 'pdf', 'image', or null.
+     */
+    public function previewKind(): ?string
+    {
+        return match (strtolower(pathinfo((string) $this->original_name, PATHINFO_EXTENSION))) {
+            'pdf' => 'pdf',
+            'jpg', 'jpeg', 'png', 'webp' => 'image',
+            default => null,
+        };
+    }
 }

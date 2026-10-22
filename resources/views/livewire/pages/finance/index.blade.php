@@ -84,10 +84,11 @@ new #[Layout('layouts.app')] #[Title('Pencairan Finance')] class extends Compone
 }; ?>
 
 <div>
-    <x-slot name="header">
+    {{-- Page header lives inside the component so it re-renders with it. --}}
+    <div class="mb-6 lg:mb-8">
         <x-page-header title="Pencairan Finance"
                        :description="$this->waitingCount > 0 ? $this->waitingCount.' pengajuan siap diproses pencairannya.' : 'Tidak ada pengajuan yang menunggu pencairan.'" />
-    </x-slot>
+    </div>
 
     <div class="space-y-4">
         <div class="grid gap-4 sm:grid-cols-3">
@@ -117,7 +118,8 @@ new #[Layout('layouts.app')] #[Title('Pencairan Finance')] class extends Compone
                     @endforeach
                 </div>
 
-                <table class="hidden min-w-full divide-y divide-slate-100 text-sm xl:table">
+                <div class="hidden overflow-x-auto xl:block">
+                <table class="min-w-full divide-y divide-slate-100 text-sm">
                     <thead class="table-head">
                         <tr>
                             <th class="px-5 py-3">Nomor</th>
@@ -156,6 +158,7 @@ new #[Layout('layouts.app')] #[Title('Pencairan Finance')] class extends Compone
                         @endforeach
                     </tbody>
                 </table>
+                </div>
 
                 <div class="border-t border-slate-100 px-5 py-3">
                     {{ $this->requests->links() }}

@@ -35,7 +35,7 @@
 }
 
 @utility card {
-    @apply rounded-2xl border border-slate-200/80 bg-white shadow-sm shadow-slate-900/[0.03];
+    @apply relative rounded-2xl border border-slate-200/80 bg-white shadow-sm shadow-slate-900/[0.03];
 }
 
 @utility field {
@@ -68,14 +68,6 @@
 
 @utility btn-ghost {
     @apply btn text-slate-600 hover:bg-slate-100 hover:text-slate-900 focus-visible:ring-slate-400/20;
-}
-
-@utility no-scrollbar {
-    scrollbar-width: none;
-
-    &::-webkit-scrollbar {
-        display: none;
-    }
 }
 
 @utility table-head {

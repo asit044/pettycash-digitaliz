@@ -39,15 +39,40 @@ new #[Layout('layouts.app')] #[Title('Monitoring')] class extends Component
 
     public function preset(string $range): void
     {
+        [$from, $to] = $this->presetRange($range);
+
+        $this->from = $this->appliedFrom = $from;
+        $this->to = $this->appliedTo = $to;
+        $this->resetValidation();
+    }
+
+    /**
+     * @return array{0: string, 1: string} [from, to] as Y-m-d
+     */
+    private function presetRange(string $range): array
+    {
         [$from, $to] = match ($range) {
             'last-month' => [now()->subMonthNoOverflow()->startOfMonth(), now()->subMonthNoOverflow()->endOfMonth()],
             'year' => [now()->startOfYear(), now()],
             default => [now()->startOfMonth(), now()],
         };
 
-        $this->from = $this->appliedFrom = $from->format('Y-m-d');
-        $this->to = $this->appliedTo = $to->format('Y-m-d');
-        $this->resetValidation();
+        return [$from->format('Y-m-d'), $to->format('Y-m-d')];
+    }
+
+    /**
+     * The quick period matching the applied range, so its button turns blue.
+     */
+    #[Computed]
+    public function activePreset(): ?string
+    {
+        foreach (['month', 'last-month', 'year'] as $key) {
+            if ($this->presetRange($key) === [$this->appliedFrom, $this->appliedTo]) {
+                return $key;
+            }
+        }
+
+        return null;
     }
 
     private function base()
@@ -124,13 +149,14 @@ new #[Layout('layouts.app')] #[Title('Monitoring')] class extends Component
 @endphp
 
 <div>
-    <x-slot name="header">
+    {{-- Page header lives inside the component so it re-renders with it. --}}
+    <div class="mb-6 lg:mb-8">
         <x-page-header title="Monitoring Petty Cash" description="Ringkasan pengajuan, status, dan penggunaan anggaran untuk Head of Digitaliz.">
             <a href="{{ route('reports.index', ['from' => $appliedFrom, 'to' => $appliedTo]) }}" wire:navigate class="btn-secondary">
                 <x-icon name="chart-bar" class="size-4" /> Lihat rincian di Laporan
             </a>
         </x-page-header>
-    </x-slot>
+    </div>
 
     <div class="space-y-6">
         <div class="card flex flex-col gap-4 p-5 lg:flex-row lg:items-end lg:justify-between">
@@ -146,11 +172,7 @@ new #[Layout('layouts.app')] #[Title('Monitoring')] class extends Component
                     <x-input-error :messages="$errors->get('to')" class="mt-1.5" />
                 </div>
             </div>
-            <div class="flex flex-wrap gap-2">
-                <button type="button" wire:click="preset('month')" class="btn-secondary px-3 py-2 text-xs">Bulan ini</button>
-                <button type="button" wire:click="preset('last-month')" class="btn-secondary px-3 py-2 text-xs">Bulan lalu</button>
-                <button type="button" wire:click="preset('year')" class="btn-secondary px-3 py-2 text-xs">Tahun ini</button>
-            </div>
+            <x-period-presets :active="$this->activePreset" />
         </div>
 
         <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">

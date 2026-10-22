@@ -34,9 +34,11 @@ new class extends Component
 
         if ($user->isRequester()) {
             $items[] = ['label' => 'Ajukan Baru', 'route' => 'requests.create', 'active' => 'requests.create', 'icon' => 'document-plus'];
+            // Total of the requester's own requests (neutral). Revision reminders
+            // live on the dashboard; yellow badges are reserved for work queues.
             $items[] = [
                 'label' => 'Pengajuan Saya', 'route' => 'requests.index', 'active' => 'requests.index', 'icon' => 'document-text',
-                'badge' => $user->requests()->where('status', RequestStatus::NeedsRevision->value)->count(),
+                'badge' => $user->requests()->count(), 'badgeTone' => 'neutral',
             ];
         }
 

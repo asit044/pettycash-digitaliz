@@ -215,12 +215,13 @@ new #[Layout('layouts.app')] class extends Component
 @endphp
 
 <div>
-    <x-slot name="header">
+    {{-- Page header lives inside the component so it re-renders with it. --}}
+    <div class="mb-6 lg:mb-8">
         <x-page-header :title="$item->request_number" :back="$this->backUrl"
                        :description="'Diajukan oleh '.$item->requester->name.' · '.$item->submitted_at?->translatedFormat('d F Y, H:i')">
             <x-status-badge :status="$item->status" class="px-3 py-1.5 text-sm" />
         </x-page-header>
-    </x-slot>
+    </div>
 
     <div class="space-y-6">
         @if (session('status'))
@@ -324,7 +325,9 @@ new #[Layout('layouts.app')] class extends Component
                 </div>
 
                 {{-- Files --}}
-                <div class="card">
+                <div class="card"
+                     x-data="{ preview: null }"
+                     x-on:keydown.escape.window="preview = null">
                     <div class="flex items-center justify-between border-b border-slate-100 px-5 py-4 sm:px-6">
                         <h2 class="font-semibold text-slate-900">Berkas</h2>
                         <span class="text-xs text-slate-500">{{ $item->files->count() }} berkas</span>
@@ -350,6 +353,18 @@ new #[Layout('layouts.app')] class extends Component
                                         </p>
                                     </div>
                                     <div class="flex shrink-0 items-center gap-1">
+                                        @if ($file->previewKind())
+                                            <button type="button" class="btn-ghost px-2.5 py-2 text-brand-700" title="Lihat"
+                                                    x-on:click="preview = {{ Js::from([
+                                                        'kind' => $file->previewKind(),
+                                                        'name' => $file->original_name,
+                                                        'label' => $type->label(),
+                                                        'src' => route('requests.files.view', ['id' => $item->id, 'file' => $file->id]),
+                                                        'download' => route('requests.files.download', ['id' => $item->id, 'file' => $file->id]),
+                                                    ]) }}">
+                                                <x-icon name="eye" class="size-4" /><span class="hidden sm:inline">Lihat</span>
+                                            </button>
+                                        @endif
                                         @if ($file->drive_url)
                                             <a href="{{ $file->drive_url }}" target="_blank" rel="noopener" class="btn-ghost px-2.5 py-2" title="Buka di Google Drive">
                                                 <x-icon name="arrow-top-right" class="size-4" /><span class="hidden sm:inline">Drive</span>
@@ -363,6 +378,38 @@ new #[Layout('layouts.app')] class extends Component
                             @endforeach
                         </ul>
                     @endif
+
+                    {{-- File preview --}}
+                    <template x-if="preview">
+                        <div class="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-8" role="dialog" aria-modal="true" x-bind:aria-label="preview.name">
+                            <div class="absolute inset-0 bg-slate-900/70" x-on:click="preview = null"></div>
+                            <div class="relative flex h-full max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
+                                <div class="flex items-center gap-3 border-b border-slate-100 px-4 py-3 sm:px-5">
+                                    <div class="min-w-0 flex-1">
+                                        <p class="truncate text-sm font-semibold text-slate-900" x-text="preview.name"></p>
+                                        <p class="text-xs text-slate-500" x-text="preview.label"></p>
+                                    </div>
+                                    <a x-bind:href="preview.src" target="_blank" rel="noopener" class="btn-ghost px-2.5 py-2" title="Buka di tab baru">
+                                        <x-icon name="arrow-top-right" class="size-4" /><span class="hidden sm:inline">Tab baru</span>
+                                    </a>
+                                    <a x-bind:href="preview.download" class="btn-ghost px-2.5 py-2" title="Unduh">
+                                        <x-icon name="arrow-down-tray" class="size-4" /><span class="hidden sm:inline">Unduh</span>
+                                    </a>
+                                    <button type="button" x-on:click="preview = null" class="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700" aria-label="Tutup">
+                                        <x-icon name="x-mark" />
+                                    </button>
+                                </div>
+                                <div class="flex min-h-0 flex-1 items-center justify-center bg-slate-100">
+                                    <template x-if="preview.kind === 'pdf'">
+                                        <iframe x-bind:src="preview.src" class="h-full w-full" x-bind:title="preview.name"></iframe>
+                                    </template>
+                                    <template x-if="preview.kind === 'image'">
+                                        <img x-bind:src="preview.src" x-bind:alt="preview.name" class="max-h-full max-w-full object-contain p-4">
+                                    </template>
+                                </div>
+                            </div>
+                        </div>
+                    </template>
                 </div>
 
                 {{-- Requester: resubmit after revision --}}
@@ -372,11 +419,11 @@ new #[Layout('layouts.app')] class extends Component
                             <h2 class="flex items-center gap-2 font-semibold text-slate-900">
                                 <x-icon name="pencil" class="size-5 text-orange-500" /> Ajukan Ulang
                             </h2>
-                            <p class="mt-1 text-sm text-slate-500">Perbaiki keperluan sesuai catatan Admin di atas, tambahkan berkas bila perlu, lalu kirim ulang.</p>
+                            <p class="mt-1 text-sm text-slate-500">Lakukan minimal satu perbaikan sesuai catatan Admin di atas: ubah keperluan, lampirkan berkas baru, atau keduanya.</p>
 
                             <div class="mt-5 space-y-5">
                                 <div>
-                                    <x-input-label for="editDescription" value="Keperluan" required />
+                                    <x-input-label for="editDescription" value="Keperluan (berisi teks lama, silakan perbaiki)" required />
                                     <textarea wire:model="editDescription" id="editDescription" rows="4" class="field mt-1.5"></textarea>
                                     <x-input-error :messages="$errors->get('editDescription')" class="mt-1.5" />
                                 </div>

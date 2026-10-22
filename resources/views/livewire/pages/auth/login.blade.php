@@ -73,10 +73,7 @@ new #[Layout('layouts.guest')] #[Title('Masuk')] class extends Component
         </button>
     </form>
 
-    @if (Route::has('register'))
-        <p class="mt-8 text-center text-sm text-slate-500">
-            Belum punya akun?
-            <a href="{{ route('register') }}" wire:navigate class="font-semibold text-brand-600 hover:text-brand-700">Daftar sebagai pengaju</a>
-        </p>
-    @endif
+    <p class="mt-8 text-center text-sm text-slate-500">
+        Belum punya akun? Minta Admin untuk membuatkannya.
+    </p>
 </div>

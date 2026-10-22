@@ -22,7 +22,11 @@
                         <x-icon :name="$item['icon']" @class(['size-5', 'text-white' => $active, 'text-brand-300 group-hover:text-white' => ! $active]) />
                         <span class="flex-1">{{ $item['label'] }}</span>
                         @if (($item['badge'] ?? 0) > 0)
-                            <span class="min-w-6 rounded-full bg-amber-400 px-2 py-0.5 text-center text-xs font-bold text-amber-950">{{ $item['badge'] }}</span>
+                            <span @class([
+                                'min-w-6 rounded-full px-2 py-0.5 text-center text-xs font-bold',
+                                'bg-white/15 text-white' => ($item['badgeTone'] ?? null) === 'neutral',
+                                'bg-amber-400 text-amber-950' => ($item['badgeTone'] ?? null) !== 'neutral',
+                            ])>{{ $item['badge'] }}</span>
                         @endif
                     </a>
                 </li>

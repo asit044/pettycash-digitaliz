@@ -56,10 +56,11 @@ new #[Layout('layouts.app')] #[Title('Ajukan Pengajuan')] class extends Componen
 }; ?>
 
 <div>
-    <x-slot name="header">
+    {{-- Page header lives inside the component so it re-renders with it. --}}
+    <div class="mb-6 lg:mb-8">
         <x-page-header title="Ajukan Pengajuan" description="Isi data reimbursement atau kas kecil, lalu kirim untuk divalidasi Admin."
                        :back="route('requests.index')" />
-    </x-slot>
+    </div>
 
     <div class="grid gap-6 xl:grid-cols-3">
         <form wire:submit="submit" class="card divide-y divide-slate-100 xl:col-span-2">

@@ -1,7 +1,7 @@
 @props(['tabs', 'current', 'model' => 'statusFilter'])
 
 {{-- $tabs: array<string, array{label: string, count?: int}> keyed by filter value ('' = semua) --}}
-<div {{ $attributes->merge(['class' => 'no-scrollbar -mx-1 flex min-w-0 gap-1 overflow-x-auto px-1 py-0.5']) }} role="tablist">
+<div {{ $attributes->merge(['class' => 'flex min-w-0 flex-wrap gap-1']) }} role="tablist">
     @foreach ($tabs as $value => $tab)
         @php($active = (string) $current === (string) $value)
         <button type="button" role="tab" aria-selected="{{ $active ? 'true' : 'false' }}"
