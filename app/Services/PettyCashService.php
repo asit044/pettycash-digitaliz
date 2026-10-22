@@ -14,6 +14,7 @@ use App\Models\RequestEvent;
 use App\Models\RequestFile;
 use App\Models\User;
 use App\Models\WaLog;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -38,7 +39,9 @@ class PettyCashService
 
         $this->validateRequesterInput($description, $nominal);
 
-        $request = PettyCashRequest::create([
+        // Two submissions in the same instant can compute the same next number;
+        // the unique index rejects the loser, which then simply takes the next one.
+        $request = retry(5, fn () => PettyCashRequest::create([
             'request_number' => $this->numbers->next(),
             'requester_id' => $requester->id,
             'nominal' => $nominal,
@@ -46,7 +49,7 @@ class PettyCashService
             'description' => $description,
             'status' => RequestStatus::PendingReview->value,
             'submitted_at' => now(),
-        ]);
+        ]), 50, fn (\Throwable $e) => $e instanceof UniqueConstraintViolationException);
 
         $this->attachFiles($request, $requester, $uploads);
 
@@ -203,6 +206,16 @@ class PettyCashService
                 $request->request_number,
                 $this->formatNominal($request),
                 $budgetCode,
+            )
+        );
+
+        // Use Case 5: the requester is told about every status change. The
+        // budget code is Admin-only, so it is deliberately left out here.
+        $this->notify($request->requester, RequestEventType::Approved, $request,
+            sprintf(
+                "Pengajuan %s telah DISETUJUI Admin dan sedang diproses Finance.\nNominal: Rp %s\nAnda akan dikabari lagi saat dana sudah dicairkan.",
+                $request->request_number,
+                $this->formatNominal($request),
             )
         );
 

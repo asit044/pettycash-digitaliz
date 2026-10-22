@@ -13,9 +13,5 @@
         <div class="card p-5 sm:p-8">
             <livewire:profile.update-password-form />
         </div>
-
-        <div class="card border-rose-200 p-5 sm:p-8">
-            <livewire:profile.delete-user-form />
-        </div>
     </div>
 </x-app-layout>

@@ -39,15 +39,18 @@ new #[Layout('layouts.guest')] #[Title('Masuk')] class extends Component
             <x-input-error :messages="$errors->get('form.email')" class="mt-1.5" />
         </div>
 
-        <div x-data="{ show: false }">
+        <div x-data="{ show: false, hint: false }">
             <div class="flex items-center justify-between">
                 <x-input-label for="password" value="Password" />
-                @if (Route::has('password.request'))
-                    <a class="text-xs font-semibold text-brand-600 hover:text-brand-700" href="{{ route('password.request') }}" wire:navigate>
-                        Lupa password?
-                    </a>
-                @endif
+                <button type="button" x-on:click="hint = !hint" x-bind:aria-expanded="hint"
+                        class="text-xs font-semibold text-brand-600 hover:text-brand-700">
+                    Lupa password?
+                </button>
             </div>
+            <p x-show="hint" x-cloak x-transition
+               class="mt-2 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-xs text-sky-800">
+                Hubungi Admin untuk mereset password Anda. Admin akan memberikan password baru secara langsung.
+            </p>
             <div class="relative mt-1.5">
                 <x-text-input wire:model="form.password" id="password" class="pr-16" x-bind:type="show ? 'text' : 'password'"
                               type="password" name="password" required autocomplete="current-password" />

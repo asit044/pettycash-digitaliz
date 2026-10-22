@@ -131,7 +131,7 @@ new #[Layout('layouts.app')] #[Title('Ajukan Pengajuan')] class extends Componen
                     @foreach ([
                         ['clipboard-check', 'Validasi Admin', 'Admin menerima notifikasi WhatsApp, memeriksa, lalu menyetujui, meminta revisi, atau menolak.'],
                         ['banknotes', 'Pencairan Finance', 'Setelah disetujui, Finance mentransfer dana dan mengunggah bukti transfer resmi.'],
-                        ['chat', 'Notifikasi ke Anda', 'Anda mendapat WhatsApp saat diminta revisi, ditolak, atau dana sudah cair.'],
+                        ['chat', 'Notifikasi ke Anda', 'Anda mendapat WhatsApp setiap status berubah: disetujui, diminta revisi, ditolak, atau dana sudah cair.'],
                     ] as $i => [$icon, $title, $text])
                         <li class="flex gap-3">
                             <span class="grid size-8 shrink-0 place-items-center rounded-lg bg-brand-50 text-brand-600">

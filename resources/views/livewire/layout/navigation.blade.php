@@ -59,7 +59,7 @@ new class extends Component
         }
 
         if ($user->can('view-any-requests')) {
-            $items[] = ['label' => 'Laporan', 'route' => 'reports.index', 'active' => 'reports.index', 'icon' => 'chart-bar'];
+            $items[] = ['label' => 'Laporan & Arsip', 'route' => 'reports.index', 'active' => 'reports.index', 'icon' => 'chart-bar'];
         }
 
         if ($user->can('manage-settings')) {

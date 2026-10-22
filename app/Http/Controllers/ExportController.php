@@ -106,6 +106,7 @@ class ExportController extends Controller
             'to' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:from'],
             'status' => ['nullable', Rule::in(array_column(RequestStatus::cases(), 'value'))],
             'budget_code' => ['nullable', 'string', 'max:50'],
+            'q' => ['nullable', 'string', 'max:100'],
         ]);
     }
 
@@ -120,6 +121,13 @@ class ExportController extends Controller
             ->when($to, fn ($q) => $q->where('submitted_at', '<=', $to.' 23:59:59'))
             ->when($request->filled('status'), fn ($q) => $q->where('status', $request->input('status')))
             ->when($request->filled('budget_code'), fn ($q) => $q->where('budget_code', $request->input('budget_code')))
+            ->when($request->filled('q'), function ($q) use ($request) {
+                $term = '%'.$request->input('q').'%';
+                $q->where(fn ($q) => $q
+                    ->where('request_number', 'like', $term)
+                    ->orWhere('description', 'like', $term)
+                    ->orWhereHas('requester', fn ($q) => $q->where('name', 'like', $term)));
+            })
             ->latest('submitted_at');
     }
 }

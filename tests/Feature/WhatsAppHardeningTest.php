@@ -71,17 +71,22 @@ class WhatsAppHardeningTest extends TestCase
         $logs = WaLog::query()->where('request_id', $request->id)->orderBy('id')->get();
 
         $this->assertSame(
-            ['admin', 'requester', 'admin', 'finance', 'requester'],
+            ['admin', 'requester', 'admin', 'finance', 'requester', 'requester'],
             $logs->pluck('recipient_role')->all()
         );
         $this->assertSame(
-            ['submitted', 'needs_revision', 'submitted', 'approved', 'completed'],
+            ['submitted', 'needs_revision', 'submitted', 'approved', 'approved', 'completed'],
             $logs->pluck('event')->all()
         );
         $this->assertSame(
-            ['6282222222222', '6281111111111', '6282222222222', '6283333333333', '6281111111111'],
+            ['6282222222222', '6281111111111', '6282222222222', '6283333333333', '6281111111111', '6281111111111'],
             $logs->pluck('recipient_phone')->all()
         );
+
+        // The requester's approval message must not leak the Admin-only budget code.
+        $toRequester = collect($fake->sent)->where(0, '6281111111111')->pluck(1)->implode("\n");
+        $this->assertStringContainsString('DISETUJUI', $toRequester);
+        $this->assertStringNotContainsString('OPR-001', $toRequester);
         $this->assertTrue($logs->every(fn ($log) => $log->status === 'sent'));
         $this->assertSame(0, $logs->where('recipient_role', 'head')->count());
         $this->assertSame(RequestStatus::Done->value, $request->fresh()->status);

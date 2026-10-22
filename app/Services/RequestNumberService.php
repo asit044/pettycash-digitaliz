@@ -14,6 +14,8 @@ class RequestNumberService
 
         $last = PettyCashRequest::query()
             ->where('request_number', 'like', self::PREFIX.'-'.$year.'-%')
+            // Length first so KC-2026-10000 sorts after KC-2026-9999.
+            ->orderByRaw('LENGTH(request_number) DESC')
             ->orderByDesc('request_number')
             ->value('request_number');
 

@@ -3,6 +3,7 @@
 use App\Enums\Role;
 use App\Models\User;
 use App\Support\Phone;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
 use Livewire\Attributes\Computed;
@@ -122,14 +123,34 @@ new #[Layout('layouts.app')] #[Title('Pengguna')] class extends Component
 
         if ($creating) {
             User::create($data + ['email_verified_at' => now()]);
-            session()->flash('status', 'Pengguna '.$this->name.' ditambahkan.');
+            session()->flash('status', 'Pengguna '.$this->name.' ditambahkan. Sampaikan password awalnya secara langsung.');
         } else {
-            User::findOrFail($this->editingId)->update($data);
-            session()->flash('status', 'Data '.$this->name.' diperbarui.');
+            $user = User::findOrFail($this->editingId);
+            $user->update($data);
+
+            if (filled($this->password)) {
+                $this->signOutEverywhere($user);
+                session()->flash('status', 'Password '.$this->name.' berhasil direset. Sampaikan password baru secara langsung.');
+            } else {
+                session()->flash('status', 'Data '.$this->name.' diperbarui.');
+            }
         }
 
         $this->resetForm();
         unset($this->users, $this->roleCounts);
+    }
+
+    /**
+     * After an admin reset, the old password must stop working everywhere:
+     * drop the user's stored sessions and "remember me" token.
+     */
+    private function signOutEverywhere(User $user): void
+    {
+        $user->forceFill(['remember_token' => null])->save();
+
+        if ($user->id !== auth()->id() && config('session.driver') === 'database') {
+            DB::table(config('session.table', 'sessions'))->where('user_id', $user->id)->delete();
+        }
     }
 
     private function resetForm(): void
@@ -264,11 +285,16 @@ new #[Layout('layouts.app')] #[Title('Pengguna')] class extends Component
                         <x-input-error :messages="$errors->get('role')" class="mt-1.5" />
                     </div>
                     <div>
-                        <x-input-label for="u-password" :value="$editingId === 0 ? 'Password awal' : 'Password baru'" :required="$editingId === 0" />
-                        <x-text-input wire:model="password" id="u-password" type="password" autocomplete="new-password" class="mt-1.5" />
-                        @if ($editingId !== 0)
-                            <p class="mt-1.5 text-xs text-slate-500">Kosongkan jika tidak ingin mengubah password.</p>
-                        @endif
+                        <x-input-label for="u-password" :value="$editingId === 0 ? 'Password awal' : 'Reset password'" :required="$editingId === 0" />
+                        <x-text-input wire:model="password" id="u-password" type="text" autocomplete="off" class="mt-1.5 font-mono"
+                                      :placeholder="$editingId === 0 ? 'Minimal 8 karakter' : 'Isi untuk mengganti password'" />
+                        <p class="mt-1.5 text-xs text-slate-500">
+                            @if ($editingId === 0)
+                                Sampaikan password ini langsung ke pengguna; mereka bisa menggantinya di menu Profil.
+                            @else
+                                Kosongkan jika tidak ingin mengubah. Jika diisi, pengguna otomatis keluar dari semua perangkat dan harus masuk dengan password baru ini.
+                            @endif
+                        </p>
                         <x-input-error :messages="$errors->get('password')" class="mt-1.5" />
                     </div>
                 </div>

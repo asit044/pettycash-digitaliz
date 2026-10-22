@@ -59,7 +59,7 @@ class EndToEndQATest extends TestCase
             $request->events()->orderBy('id')->pluck('event')->all()
         );
         $this->assertSame(
-            ['admin', 'finance', 'requester'],
+            ['admin', 'finance', 'requester', 'requester'],
             WaLog::query()->where('request_id', $request->id)->orderBy('id')->pluck('recipient_role')->all()
         );
 

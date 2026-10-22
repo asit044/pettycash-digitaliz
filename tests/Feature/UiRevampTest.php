@@ -5,9 +5,14 @@ namespace Tests\Feature;
 use App\Enums\RequestStatus;
 use App\Models\BudgetCode;
 use App\Models\PettyCashRequest;
+use App\Models\Setting;
 use App\Models\User;
+use App\Models\WaLog;
 use App\Services\PettyCashService;
+use App\Services\RequestNumberService;
 use App\Support\Phone;
+use Database\Seeders\DatabaseSeeder;
+use Database\Seeders\DemoSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Validation\ValidationException;
 use Livewire\Volt\Volt;
@@ -167,6 +172,88 @@ class UiRevampTest extends TestCase
             ->assertHasErrors(['budgetCodes']);
 
         $this->assertModelExists($code);
+    }
+
+    public function test_submission_retries_when_request_number_collides(): void
+    {
+        $existing = PettyCashRequest::factory()->create(['request_number' => 'KC-2026-0001']);
+
+        // First call returns a number another submission just took (race).
+        $this->app->instance(RequestNumberService::class, new class extends RequestNumberService
+        {
+            private int $calls = 0;
+
+            public function next(): string
+            {
+                return ++$this->calls === 1 ? 'KC-2026-0001' : 'KC-2026-0002';
+            }
+        });
+
+        $request = app(PettyCashService::class)->submit(User::factory()->requester()->create(), 'Bersamaan', '10000');
+
+        $this->assertSame('KC-2026-0002', $request->request_number);
+        $this->assertSame('KC-2026-0001', $existing->fresh()->request_number);
+    }
+
+    public function test_request_number_keeps_counting_past_9999(): void
+    {
+        $year = now()->format('Y');
+        PettyCashRequest::factory()->create(['request_number' => "KC-{$year}-9999"]);
+        PettyCashRequest::factory()->create(['request_number' => "KC-{$year}-10000"]);
+
+        $this->assertSame("KC-{$year}-10001", app(RequestNumberService::class)->next());
+    }
+
+    public function test_archive_search_and_export_use_same_filter(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $budi = User::factory()->requester()->create(['name' => 'Budi Arsip']);
+        $match = PettyCashRequest::factory()->create(['requester_id' => $budi->id, 'submitted_at' => now()->subYear()]);
+        $other = PettyCashRequest::factory()->create(['submitted_at' => now()]);
+
+        $component = Volt::test('pages.reports.index')
+            ->call('preset', 'all')
+            ->set('search', 'Budi Arsip');
+
+        $component->assertSee($match->request_number)->assertDontSee($other->request_number);
+        $this->assertStringContainsString('q=Budi', $component->get('exportQuery'));
+
+        $csv = $this->get(route('exports.csv').'?'.$component->get('exportQuery'))->streamedContent();
+        $this->assertStringContainsString($match->request_number, $csv);
+        $this->assertStringNotContainsString($other->request_number, $csv);
+    }
+
+    public function test_demo_seeder_covers_every_status_without_real_notifications(): void
+    {
+        $this->seed(DemoSeeder::class);
+
+        foreach (RequestStatus::cases() as $status) {
+            $this->assertTrue(
+                PettyCashRequest::query()->where('status', $status->value)->exists(),
+                "Demo data has no request with status {$status->value}."
+            );
+        }
+
+        $this->assertFalse(PettyCashRequest::query()->where('submitted_at', '>', now())->exists());
+        $this->assertSame(0, WaLog::query()->where('status', 'failed')->count());
+
+        // Re-running must not duplicate data.
+        $count = PettyCashRequest::query()->count();
+        $this->seed(DemoSeeder::class);
+        $this->assertSame($count, PettyCashRequest::query()->count());
+    }
+
+    public function test_base_seeder_creates_core_accounts_without_dummy_requesters(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+        $this->seed(DatabaseSeeder::class);
+
+        $this->assertSame(
+            ['admin@digitaliz.id', 'finance@digitaliz.id', 'hengki@digitaliz.id'],
+            User::query()->orderBy('email')->pluck('email')->all()
+        );
+        $this->assertSame(5, BudgetCode::query()->count());
+        $this->assertSame('Hengki', Setting::get('signer_name'));
     }
 
     public function test_reports_filter_by_budget_code(): void
